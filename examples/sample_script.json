@@ -1,0 +1,19 @@
+{
+  "title": "Ba mẹo học tập hiệu quả",
+  "scenes": [
+    {
+      "heading": "Mở đầu",
+      "narration": "Bạn học mãi mà vẫn quên? Hãy thử ba mẹo đơn giản sau đây.",
+      "on_screen_text": "Học mãi vẫn quên?",
+      "image_query": "student studying",
+      "media": ""
+    },
+    {
+      "heading": "Mẹo một",
+      "narration": "Mẹo thứ nhất: chia nhỏ thời gian học thành các phiên hai mươi lăm phút, xen kẽ nghỉ ngắn.",
+      "on_screen_text": "Học 25 phút, nghỉ 5 phút",
+      "image_query": "timer clock desk",
+      "media": "ten-file-cua-ban.mp4"
+    }
+  ]
+}

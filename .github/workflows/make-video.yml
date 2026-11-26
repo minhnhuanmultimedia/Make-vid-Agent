@@ -1,0 +1,421 @@
+name: Make Video
+
+# Tên hiển thị của mỗi lần chạy trong danh sách Actions
+run-name: "Dựng video: ${{ inputs.topic || (inputs.reference_url && 'theo video tham khảo') || 'chưa có chủ đề' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      # ---------- Chỉ cần điền ô 1 (hoặc ô 2) là chạy được, còn lại để mặc định cũng được. Nhóm A: nội dung ----------
+      topic:
+        description: "1) Chủ đề video, ví dụ: 5 thói quen giúp ngủ ngon. Bỏ trống nếu dùng video tham khảo ở ô 2: AI tự rút chủ đề từ video"
+        required: false
+        default: ""
+        type: string
+      reference_url:
+        description: "2) Link video tham khảo (không bắt buộc): AI xem rồi viết kịch bản theo cách kể đó. Nhận YouTube công khai, Google Drive (Anyone with the link), Dropbox. Chỉ xem 20 phút đầu"
+        required: false
+        default: ""
+        type: string
+      scenes:
+        description: "3) Độ dài video (mỗi cảnh khoảng 10-15 giây). Chỉ chọn 'auto' khi có video tham khảo ở ô 2"
+        required: true
+        default: "6 cảnh (vừa)"
+        type: choice
+        options:
+          - "4 cảnh (ngắn)"
+          - "6 cảnh (vừa)"
+          - "8 cảnh (dài)"
+          - "10 cảnh (rất dài)"
+          - "auto - Theo video tham khảo"
+      style:
+        description: "4) Phong cách kịch bản. Tự chọn = theo giọng video tham khảo nếu có. Chọn phong cách cụ thể thì ưu tiên hơn giọng video"
+        required: true
+        default: "auto - Tự chọn"
+        type: choice
+        options:
+          - "auto - Tự chọn"
+          - "serious - Nghiêm túc"
+          - "enthusiastic - Hứng thú"
+          - "humorous - Hài hước"
+          - "playful - Vui nhộn"
+          - "inspiring - Truyền cảm hứng"
+          - "warm - Ấm áp, tâm tình"
+          - "dramatic - Kịch tính, hồi hộp"
+          - "educational - Giáo dục, dễ hiểu"
+      words:
+        description: "4b) Số từ lời đọc mỗi cảnh. Nhiều từ thì mỗi cảnh dài hơn"
+        required: true
+        default: "40 - Vừa"
+        type: choice
+        options:
+          - "25 - Ngắn gọn"
+          - "40 - Vừa"
+          - "60 - Chi tiết"
+      lang:
+        description: "5) Ngôn ngữ lời đọc (luôn theo ô này, dù video tham khảo nói tiếng gì)"
+        required: true
+        default: "vi - Tiếng Việt"
+        type: choice
+        options:
+          - "vi - Tiếng Việt"
+          - "en - English"
+          - "ja - 日本語"
+          - "ko - 한국어"
+          - "zh - 中文"
+          - "fr - Français"
+          - "de - Deutsch"
+          - "es - Español"
+
+      # ---------- Nhóm B: giọng đọc ----------
+      tts:
+        description: "6) Giọng đọc. Tự chọn = ElevenLabs nếu đã thêm key, không thì giọng miễn phí"
+        required: true
+        default: "auto - Tự chọn"
+        type: choice
+        options:
+          - "auto - Tự chọn"
+          - "edge - Giọng miễn phí"
+          - "elevenlabs - Giọng ElevenLabs"
+      voice_gender:
+        description: "6b) Giọng nam hay nữ (chỉ áp dụng cho giọng miễn phí. Giọng ElevenLabs chọn bằng biến ELEVENLABS_VOICE_ID)"
+        required: true
+        default: "female - Giọng nữ"
+        type: choice
+        options:
+          - "female - Giọng nữ"
+          - "male - Giọng nam"
+      rate:
+        description: "7) Tốc độ đọc của giọng (áp dụng cho cả giọng miễn phí và ElevenLabs). Chậm hợp nội dung khó, nhanh hợp video ngắn gọn"
+        required: true
+        default: "+0% - Bình thường"
+        type: choice
+        options:
+          - "-15% - Rất chậm"
+          - "-8% - Chậm"
+          - "+0% - Bình thường"
+          - "+8% - Nhanh"
+          - "+15% - Rất nhanh"
+
+      # ---------- Nhóm C: hình nền và nhạc của bạn (không bắt buộc) ----------
+      media_urls:
+        description: "8a) Link ảnh/video của bạn làm hình nền (không bắt buộc). Google Drive phải để 'Anyone with the link'. Nhiều link cách nhau bằng dấu cách"
+        required: false
+        default: ""
+        type: string
+      music_url:
+        description: "8b) Link nhạc nền (không bắt buộc): file .mp3/.m4a/.wav trên Google Drive (Anyone with the link), Dropbox hoặc link trực tiếp. Không nhận link YouTube/Spotify"
+        required: false
+        default: ""
+        type: string
+      music_volume:
+        description: "8c) Âm lượng nhạc nền so với giọng đọc (chỉ có tác dụng khi có link nhạc ở ô 8b)"
+        required: true
+        default: "0.06 - Nhỏ"
+        type: choice
+        options:
+          - "0.03 - Rất nhỏ"
+          - "0.06 - Nhỏ"
+          - "0.12 - Vừa"
+          - "0.20 - To"
+          - "0.35 - Rất to"
+
+      # ---------- Nhóm D: khung hình và cách dựng. Ô 10 = remotion thì mới dùng được các ô 12 đến 15 ----------
+      aspect:
+        description: "9) Hướng video"
+        required: true
+        default: "16:9 - Ngang (YouTube)"
+        type: choice
+        options:
+          - "16:9 - Ngang (YouTube)"
+          - "9:16 - Dọc (TikTok, Shorts, Reels)"
+          - "1:1 - Vuông (Facebook, Instagram)"
+      renderer:
+        description: "10) Cách dựng video. ffmpeg = nhanh, ảnh nền đứng yên. remotion = ảnh nền zoom nhẹ + chuyển cảnh, đẹp hơn nhưng dựng lâu hơn (vài phút)"
+        required: true
+        default: "ffmpeg - Nhanh"
+        type: choice
+        options:
+          - "ffmpeg - Nhanh"
+          - "remotion - Zoom nhẹ và chuyển cảnh (chậm hơn)"
+
+      # ---------- Nhóm E: chữ trên video ----------
+      text_mode:
+        description: "11) Chữ hiện trên video"
+        required: true
+        default: "sub - Phụ đề theo lời đọc"
+        type: choice
+        options:
+          - "sub - Phụ đề theo lời đọc"
+          - "title - Chữ tóm ý ngắn mỗi cảnh"
+          - "none - Không hiện chữ"
+      caption_style:
+        description: "12) Hiệu ứng phụ đề (chỉ có tác dụng khi ô 10 chọn remotion và ô 11 hiện phụ đề)"
+        required: true
+        default: "fade - Mờ dần"
+        type: choice
+        options:
+          - "fade - Mờ dần"
+          - "pop - Bật ra có độ nảy"
+          - "karaoke - Từng từ sáng vàng theo giọng đọc"
+          - "words - Từng từ hiện dần theo giọng đọc"
+          - "blur - Từng từ nổi lên từ vùng mờ"
+          - "rise - Từng từ trồi lên từ đường cắt"
+          - "fill - Màu quét trong từng từ đúng nhịp đọc"
+          - "type - Gõ từng chữ có con trỏ"
+          - "marker - Từ khóa có bút dạ quang quét dưới"
+
+      # ---------- Nhóm F: hiệu ứng (chỉ có tác dụng khi ô 10 chọn remotion) ----------
+      transition:
+        description: "13) Kiểu chuyển cảnh (chỉ có tác dụng khi ô 10 chọn remotion)"
+        required: true
+        default: "fade - Mờ dần"
+        type: choice
+        options:
+          - "fade - Mờ dần"
+          - "slide - Trượt ngang"
+          - "wipe - Quét ngang"
+          - "flash - Chớp trắng"
+          - "push - Đẩy ngang nhanh, mờ chuyển động"
+          - "zoom - Lao xuyên qua cảnh cũ"
+          - "iris - Nở từ giữa thành hình tròn"
+          - "dip - Tối về đen rồi sáng lên"
+          - "mix - Xoay vòng nhiều kiểu êm mắt (khuyên dùng)"
+          - "cube - Khối lập phương 3D"
+          - "door - Cánh cửa mở"
+          - "lift - Đẩy lên, hai tấm cứng"
+          - "cover - Trượt đè, cảnh cũ lùi và tối"
+          - "spin - Xoáy phóng to"
+          - "defocus - Mất nét rồi nét lại"
+          - "slit - Khe dọc mở ra hai bên"
+          - "diamond - Hình thoi nở từ tâm"
+          - "shutter - Dải ngang mở lệch nhịp"
+          - "none - Không chuyển cảnh"
+      camera:
+        description: "14) Chuyển động máy cho ảnh nền (chỉ có tác dụng khi ô 10 chọn remotion). mặc định zoom chậm như trước; mix xoay vòng nhiều kiểu máy cho sinh động"
+        required: true
+        default: "zoom - Chỉ zoom chậm"
+        type: choice
+        options:
+          - "zoom - Chỉ zoom chậm"
+          - "auto - Xen kẽ nhiều kiểu"
+          - "mix - Xoay vòng 10 kiểu máy quay (khuyên dùng)"
+          - "punch - Crash zoom đàn hồi"
+          - "tilt - Ngẩng lên bật thẳng"
+          - "glide - Trang ảnh trượt ở góc xiên"
+          - "pullback - Lùi xa dần từ cận cảnh"
+          - "handheld - Cầm tay"
+          - "rack - Kéo nét"
+          - "orbit - Quay vòng 3D"
+      polish:
+        description: "15) Chất điện ảnh (chỉ có tác dụng khi ô 10 chọn remotion): phủ vignette tối nhẹ ở góc và hạt phim"
+        required: true
+        default: "off - Tắt"
+        type: choice
+        options:
+          - "off - Tắt"
+          - "on - Bật (vignette và hạt phim)"
+          - "leak - Bật và thêm vệt sáng ấm đầu mỗi cảnh"
+
+# Hai lần chạy cùng lúc dùng chung hạn mức Gemini/ElevenLabs và dễ tranh nhau tạo Release: xếp hàng chờ nhau
+concurrency:
+  group: make-video
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # để tạo Release chứa file video (link tải thẳng)
+    env:
+      # Input đi qua biến môi trường (không chèn thẳng vào lệnh shell) để tránh injection.
+      # Các lựa chọn có dạng "mã - mô tả"; ${VAR%% *} trong shell lấy phần mã đứng đầu.
+      TOPIC: ${{ inputs.topic }}   # để trống = AI tự rút chủ đề từ video tham khảo
+      REFERENCE_URL: ${{ inputs.reference_url }}
+      SCENES: ${{ inputs.scenes }}
+      LANG_CODE: ${{ inputs.lang }}
+      STYLE: ${{ inputs.style }}
+      WORDS: ${{ inputs.words }}
+      VOICE_GENDER: ${{ inputs.voice_gender }}
+      ASPECT: ${{ inputs.aspect }}
+      TEXT_MODE: ${{ inputs.text_mode }}
+      TTS: ${{ inputs.tts }}
+      MEDIA_URLS: ${{ inputs.media_urls }}
+      MUSIC_URL: ${{ inputs.music_url }}
+      MUSIC_VOLUME: ${{ inputs.music_volume }}
+      RENDERER: ${{ inputs.renderer }}
+      TRANSITION: ${{ inputs.transition }}
+      CAPTION_STYLE: ${{ inputs.caption_style }}
+      CAMERA: ${{ inputs.camera }}
+      POLISH: ${{ inputs.polish }}
+      RATE: ${{ inputs.rate }}
+    steps:
+      # Kiểm tra key và đầu vào trước tiên để báo lỗi trong vài giây, khỏi chờ cài đặt rồi mới biết thiếu gì
+      - name: Kiểm tra cấu hình và đầu vào
+        id: pre
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: |
+          err() { echo "::error title=$1::$2"; exit 1; }
+          [ -n "$GEMINI_API_KEY" ] || err "Chưa có GEMINI_API_KEY" "Vào Settings > Secrets and variables > Actions > New repository secret, đặt tên GEMINI_API_KEY và dán key lấy tại https://aistudio.google.com/apikey"
+          [ "${TTS%% *}" != elevenlabs ] || [ -n "$ELEVENLABS_API_KEY" ] || err "Chưa có ELEVENLABS_API_KEY" "Bạn chọn giọng ElevenLabs nhưng chưa thêm key. Thêm secret ELEVENLABS_API_KEY hoặc chọn 'auto' / 'edge' ở ô giọng đọc."
+          [ -n "$TOPIC$REFERENCE_URL" ] || err "Chưa có chủ đề" "Điền ô '1) Chủ đề video', hoặc dán link vào ô '2) Link video tham khảo' để AI tự rút chủ đề từ video. Rồi bấm Run workflow lại."
+          if [ -n "$REFERENCE_URL" ]; then
+            echo "Có video tham khảo: AI sẽ xem video rồi viết kịch bản theo cách kể đó."
+          elif [ "${SCENES%% *}" = auto ]; then
+            echo "::warning title=Chưa có video tham khảo::Bạn chọn 'auto - Theo video tham khảo' nhưng chưa đưa video nào, nên sẽ dùng 6 cảnh."
+          fi
+          # Font CJK (nặng) chỉ cài khi đọc tiếng Nhật/Hàn/Trung
+          case "${LANG_CODE%% *}" in ja|ko|zh) echo "fonts=cjk" ;; *) echo "fonts=base" ;; esac >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      # Gói ffmpeg/font được lưu cache rồi dùng lại: mirror apt của runner lúc nhanh lúc rất chậm (có lần treo hơn 4 phút)
+      - uses: actions/cache@v4
+        with:
+          path: ~/apt-debs
+          key: apt-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.pre.outputs.fonts }}-v1
+
+      - name: Cài ffmpeg, font và thư viện Python
+        timeout-minutes: 6   # dừng sớm thay vì treo cả job
+        env:
+          FONTS: ${{ steps.pre.outputs.fonts }}
+        run: |
+          PKGS="ffmpeg fonts-noto-core fonts-dejavu-core"
+          [ "$FONTS" = cjk ] && PKGS="$PKGS fonts-noto-cjk"
+          MISSING=""
+          for p in $PKGS; do dpkg -s "$p" >/dev/null 2>&1 || MISSING="$MISSING $p"; done
+          if [ -n "$MISSING" ]; then
+            echo "Cài:$MISSING"
+            mkdir -p "$HOME/apt-debs/partial"
+            APT="-o Dir::Cache::archives=$HOME/apt-debs -o APT::Sandbox::User=root -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+            sudo apt-get $APT install -y --no-install-recommends $MISSING \
+              || { sudo apt-get $APT update && sudo apt-get $APT install -y --no-install-recommends $MISSING; }
+          fi
+          pip install -r requirements.txt
+
+      # Remotion (chỉ khi chọn renderer remotion). Chrome của Remotion dùng thư viện hệ thống có sẵn trên runner.
+      - if: startsWith(env.RENDERER, 'remotion')
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: remotion/package-lock.json
+
+      - if: startsWith(env.RENDERER, 'remotion')
+        uses: actions/cache@v4
+        with:
+          path: remotion/node_modules/.remotion
+          key: remotion-chrome-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('remotion/package-lock.json') }}
+
+      - name: Cài thư viện Remotion
+        if: startsWith(env.RENDERER, 'remotion')
+        timeout-minutes: 6
+        working-directory: remotion
+        run: |
+          npm ci --no-audit --no-fund
+          npx remotion browser ensure
+
+      - name: Tạo video
+        timeout-minutes: 20   # quá giờ là dừng hẳn và báo lỗi, khỏi chờ treo đến hết giờ của cả job
+        env:
+          PYTHONUNBUFFERED: "1"   # in log ngay, để thấy chương trình đang kẹt ở bước nào
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+          ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
+        run: |
+          # ELEVENLABS_API_KEY có thể chứa nhiều key cách nhau bằng dấu phẩy: che từng key trong log
+          # (GitHub chỉ tự che nguyên chuỗi, không che từng phần)
+          IFS=',; ' read -ra KEYS <<< "$ELEVENLABS_API_KEY"
+          for k in "${KEYS[@]}"; do [ -n "$k" ] && echo "::add-mask::$k"; done
+          python -m src.main \
+            --topic "$TOPIC" \
+            --lang "${LANG_CODE%% *}" \
+            --scenes "${SCENES%% *}" \
+            --style "${STYLE%% *}" \
+            --words "${WORDS%% *}" \
+            --voice-gender "${VOICE_GENDER%% *}" \
+            --aspect "${ASPECT%% *}" \
+            --text-mode "${TEXT_MODE%% *}" \
+            --tts "${TTS%% *}" \
+            --media-urls "$MEDIA_URLS" \
+            --music-url "$MUSIC_URL" \
+            --music-volume "${MUSIC_VOLUME%% *}" \
+            --renderer "${RENDERER%% *}" \
+            --transition "${TRANSITION%% *}" \
+            --caption-style "${CAPTION_STYLE%% *}" \
+            --camera "${CAMERA%% *}" \
+            --polish "${POLISH%% *}" \
+            --rate="${RATE%% *}" \
+            --reference "$REFERENCE_URL"
+
+      # Release = link tải thẳng file .mp4, không cần giải nén như Artifacts.
+      # Lỗi ở bước này không làm hỏng cả lần chạy: video được đưa lên Artifacts làm dự phòng.
+      - name: Tạo Release để tải video
+        id: release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          MP4=(output/*.mp4)
+          fail() {
+            echo "::warning title=Không tạo được Release::$1"
+            echo "- ⚠️ **Không tạo được Release.** $1" >> output/warnings.md
+            exit 1
+          }
+          [ ${#MP4[@]} -gt 0 ] || fail "Không thấy file video để đính kèm. Video (nếu có) nằm ở mục Artifacts cuối trang."
+          TITLE=$(python -c "import glob,json;print(json.load(open(glob.glob('output/*.script.json')[0],encoding='utf-8'))['title'])")
+          TAG="video-$(date -u +%Y%m%d-%H%M%S)-${{ github.run_number }}"
+          gh release create "$TAG" output/*.mp4 output/*.srt \
+            --title "$TITLE" \
+            --notes "Video dựng tự động từ lần chạy #${{ github.run_number }}. Tải file .mp4 bên dưới (mục Assets)." \
+            --target "$GITHUB_SHA" --latest=false \
+            || fail "Vào Settings > Actions > General > Workflow permissions, chọn 'Read and write permissions' rồi chạy lại. Video vẫn tải được ở mục Artifacts cuối trang."
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases"
+          echo "release_url=$BASE/tag/$TAG" >> "$GITHUB_OUTPUT"
+          echo "download_url=$BASE/download/$TAG/$(basename "${MP4[0]}")" >> "$GITHUB_OUTPUT"
+
+      # Dự phòng: chỉ khi không tạo được Release mới đưa video lên Artifacts, để video không bị mất
+      - name: Dự phòng - tải video lên Artifacts (chỉ khi Release lỗi)
+        if: steps.release.outcome != 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: |
+            output/*.mp4
+            output/*.srt
+            output/*.script.json
+          retention-days: 14
+
+      - name: Dọn Release cũ (giữ 20 video gần nhất)
+        if: steps.release.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("video-"))] | sort_by(.createdAt) | reverse | .[20:] | .[].tagName' \
+          | while read -r tag; do
+              echo "Xóa Release cũ: $tag"
+              gh release delete "$tag" --cleanup-tag --yes
+            done
+
+      - name: Tóm tắt kết quả
+        if: success()
+        env:
+          DOWNLOAD_URL: ${{ steps.release.outputs.download_url }}
+          RELEASE_URL: ${{ steps.release.outputs.release_url }}
+        run: python -m src.summary >> "$GITHUB_STEP_SUMMARY"
